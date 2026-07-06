@@ -79,7 +79,7 @@ def main():
 
     lines = ["# dbt RAG — Ceiling Probe (P-A Lap 1)\n",
              "Where the tool stops being trustworthy. Measured, not asserted.\n",
-             f"Index: {index['regime']}, chunk_size≈{chunk_size}, "
+             f"Index: {index['regime']}, chunk_size~{chunk_size}, "
              f"{len(index['chunks'])} chunks, {len(eval_items)} eval questions.\n",
              "## Failure mode A — multi-chunk answers\n",
              f"{len(mc)}/{len(eval_items)} gold answers exceed one chunk "
@@ -114,10 +114,10 @@ def main():
                  "can't live in one chunk, so P@k understates a fixable problem — "
                  "the fix is retrieval-then-synthesis, not better embeddings.")
     lines.append("- Grounding is bounded by corpus trust (mode B): RAG inherits the "
-                 "safety of what it retrieves. Curated docs ≠ open forum content.")
+                 "safety of what it retrieves. Curated docs != open forum content.")
 
     md = "\n".join(lines)
-    with open("ceiling_report.md","w") as f:
+    with open("ceiling_report.md", "w", encoding="utf-8") as f:
         f.write(md)
     print(md)
     print("\n-> ceiling_report.md", file=sys.stderr)

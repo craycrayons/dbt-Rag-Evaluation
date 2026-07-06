@@ -43,7 +43,7 @@ def main():
             if res:
                 matrix[regime][k] = res
 
-    with open("comparison.json", "w") as f:
+    with open("comparison.json", "w", encoding="utf-8") as f:
         json.dump(matrix, f, indent=2)
 
     # ---- markdown table (paste-ready for notes) ----
@@ -83,12 +83,12 @@ def main():
         universal = set.intersection(*miss_sets) if miss_sets else set()
         lines.append(f"{len(universal)} questions miss under all regimes at k={kmax}: "
                      f"{sorted(universal)[:20]}")
-        lines.append("\n→ These are the hard tail. Lap 2 error-analysis target: "
+        lines.append("\n-> These are the hard tail. Lap 2 error-analysis target: "
                      "read these questions, categorise WHY (multi-chunk answer, "
                      "vocabulary mismatch, answer-not-in-corpus).")
 
     md = "\n".join(lines)
-    with open("chunking_comparison.md", "w") as f:
+    with open("chunking_comparison.md", "w", encoding="utf-8") as f:
         f.write(md)
     print(md)
     print("\n-> chunking_comparison.md, comparison.json", file=sys.stderr)
