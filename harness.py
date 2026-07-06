@@ -72,7 +72,7 @@ def _overlap_ratio(g, c):
 
 def evaluate(index, eval_items, k):
     chunks, vectors = index["chunks"], index["vectors"]
-    qvecs = embed_queries([it["query"] for it in eval_items])   # query = title (short), not full post
+    qvecs = embed_queries([it["question"] for it in eval_items])
 
     per_q, prec_sum, rec_sum = [], 0.0, 0.0
     for it, qv in zip(eval_items, qvecs):
