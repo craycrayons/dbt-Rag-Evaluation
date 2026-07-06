@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+index_*.pkl
+embed_cache_api_*.json
+results_*.json
