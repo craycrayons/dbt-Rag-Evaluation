@@ -57,18 +57,43 @@ def main():
     lines.append(f"Eval set: {n} verified dbt Discourse Q&A pairs. "
                  f"Embeddings: all-MiniLM-L6-v2 (local).\n")
 
-    header = "| regime | " + " | ".join(f"P@{k}" for k in args.k) + " | " + \
-             " | ".join(f"R@{k}" for k in args.k) + " |"
-    sep = "|" + "---|"*(1 + 2*len(args.k))
+    # ---- HEADLINE: recall@k (a.k.a. hit-rate@k). Precision is degenerate here
+    # (~1 relevant doc per query => P@k capped at 1/k and ~= R@k/k), so it carries
+    # no independent signal and is reported separately below, not as the headline.
+    noise = round(100.0 / n, 1) if n else 0.0
+    lines.append(f"Noise floor: 1 question = {noise} pts of recall. "
+                 f"Treat gaps below this as ties.\n")
+    lines.append("## Recall@k (headline: hit-rate — did the answer appear in top k)\n")
+    header = "| regime | " + " | ".join(f"R@{k}" for k in args.k) + " |"
+    sep = "|" + "---|"*(1 + len(args.k))
+    lines += [header, sep]
+    for regime in REGIMES:
+        row = [regime]
+        for k in args.k:
+            r = matrix.get(regime,{}).get(k)
+            row.append(str(r["recall@k"]) if r else "—")
+        lines.append("| " + " | ".join(row) + " |")
+
+    # ---- precision, explicitly flagged degenerate, with the proof from the data
+    kmin = min(args.k)
+    proof = ""
+    for regime in REGIMES:
+        r = matrix.get(regime,{}).get(kmin)
+        if r:
+            proof = (f" Check: {regime} P@{kmin}={r['precision@k']} ~= "
+                     f"R@{kmin}/{kmin}={round(r['recall@k']/kmin,3)}.")
+            break
+    lines.append("\n## Precision@k (DEGENERATE — reference only, not a quality signal)\n")
+    lines.append(f"~1 relevant doc per query, so P@k <= 1/k and collapses to hit/k."
+                 f"{proof} Do not rank regimes on this column.\n")
+    header = "| regime | " + " | ".join(f"P@{k}" for k in args.k) + " |"
+    sep = "|" + "---|"*(1 + len(args.k))
     lines += [header, sep]
     for regime in REGIMES:
         row = [regime]
         for k in args.k:
             r = matrix.get(regime,{}).get(k)
             row.append(str(r["precision@k"]) if r else "—")
-        for k in args.k:
-            r = matrix.get(regime,{}).get(k)
-            row.append(str(r["recall@k"]) if r else "—")
         lines.append("| " + " | ".join(row) + " |")
 
     # miss overlap: which questions miss across ALL regimes (the hard tail)
