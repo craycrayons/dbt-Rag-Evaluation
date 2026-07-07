@@ -32,9 +32,16 @@ def load_index(path):
         return pickle.load(f)
 
 
-def embed_queries(texts):
+def embed_queries(texts, embed_model="all-MiniLM-L6-v2", rpm=12):
+    """Must match whatever built the index -- caller passes index['embed_model'],
+    not a hardcoded value, so a MiniLM index can never get scored against
+    Gemini-embedded queries (or vice versa) by accident."""
+    if embed_model == "gemini-embedding-001":
+        import embed_gemini
+        return embed_gemini.embed_texts(texts, task_type="RETRIEVAL_QUERY",
+                                         rpm=rpm, checkpoint_path="embed_cache_api_queries.json")
     from sentence_transformers import SentenceTransformer
-    model = SentenceTransformer("all-MiniLM-L6-v2")  # MUST match build_index model
+    model = SentenceTransformer("all-MiniLM-L6-v2")
     return model.encode(texts, convert_to_numpy=True)
 
 
@@ -70,9 +77,17 @@ def _overlap_ratio(g, c):
     return len(gw & cw) / len(gw)
 
 
-def evaluate(index, eval_items, k):
+def evaluate(index, eval_items, k, rpm=12):
     chunks, vectors = index["chunks"], index["vectors"]
-    qvecs = embed_queries([it["query"] for it in eval_items])   # query = title (short), not full post
+    embed_model = index.get("embed_model", "all-MiniLM-L6-v2")  # old Lap-1 pkls lack this key
+    qvecs = embed_queries([it["query"] for it in eval_items], embed_model, rpm)
+
+    if qvecs.shape[1] != vectors.shape[1]:
+        raise ValueError(
+            f"dimension mismatch: index vectors are {vectors.shape[1]}-d "
+            f"(embed_model={embed_model}) but queries came out {qvecs.shape[1]}-d. "
+            f"Index and queries were embedded with different models -- rebuild "
+            f"the index or check embed_model.")
 
     per_q, prec_sum, rec_sum = [], 0.0, 0.0
     for it, qv in zip(eval_items, qvecs):
@@ -102,13 +117,15 @@ def main():
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--eval", default="dbt_eval.jsonl")
     ap.add_argument("--out")
+    ap.add_argument("--rpm", type=int, default=12, help="only used if index was built with --embed api")
     args = ap.parse_args()
 
     index = load_index(args.index)
     eval_items = load_eval(args.eval)
-    res = evaluate(index, eval_items, args.k)
+    res = evaluate(index, eval_items, args.k, rpm=args.rpm)
 
-    print(f"\n=== {res['regime']}  k={res['k']}  n={res['n']} ===")
+    print(f"\n=== {res['regime']}  k={res['k']}  n={res['n']}  "
+          f"embed={index.get('embed_model','all-MiniLM-L6-v2')} ===")
     print(f"precision@{args.k}: {res['precision@k']}")
     print(f"recall@{args.k}   : {res['recall@k']}")
     print(f"misses ({len(res['misses'])}): {res['misses'][:15]}")

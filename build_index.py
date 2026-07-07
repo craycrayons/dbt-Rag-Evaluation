@@ -86,9 +86,16 @@ def embed_local(texts):
     model = SentenceTransformer("all-MiniLM-L6-v2")  # small, fast, CPU-fine
     return model.encode(texts, show_progress_bar=True, convert_to_numpy=True)
 
-# API swap for later (Lap 2 / accuracy pass):
-#   def embed_api(texts): use provider embeddings endpoint, return np.array
-#   keep the same (chunks, vectors) interface so the harness doesn't change.
+
+def embed_api(texts, regime, rpm):
+    """P-A Lap 2: Gemini API embeddings. Same (chunks, vectors) interface as
+    embed_local, so the harness and downstream scripts don't change."""
+    import embed_gemini
+    ckpt = f"embed_cache_api_{regime}.json"
+    print(f"embedding {len(texts)} chunks via Gemini API (checkpoint: {ckpt})",
+          file=sys.stderr)
+    return embed_gemini.embed_texts(texts, task_type="RETRIEVAL_DOCUMENT",
+                                     rpm=rpm, checkpoint_path=ckpt)
 
 
 def main():
@@ -97,21 +104,31 @@ def main():
     ap.add_argument("--chunk", type=int, default=1000)
     ap.add_argument("--overlap", type=int, default=200)
     ap.add_argument("--corpus", default="dbt_eval_raw.jsonl")
+    ap.add_argument("--embed", choices=["local", "api"], default="local",
+                     help="local = MiniLM (Lap 1). api = Gemini gemini-embedding-001 (Lap 2).")
+    ap.add_argument("--rpm", type=int, default=12,
+                     help="self-throttle for --embed api, requests/minute (conservative default)")
     args = ap.parse_args()
 
     docs = load_corpus(args.corpus)
     chunks = make_chunks(docs, args.regime, args.chunk, args.overlap)
     print(f"{args.regime}: {len(docs)} docs -> {len(chunks)} chunks", file=sys.stderr)
 
-    vectors = embed_local([c["text"] for c in chunks])
+    if args.embed == "api":
+        vectors = embed_api([c["text"] for c in chunks], args.regime, args.rpm)
+        embed_model = "gemini-embedding-001"
+    else:
+        vectors = embed_local([c["text"] for c in chunks])
+        embed_model = "all-MiniLM-L6-v2"
 
     out = f"index_{args.regime}.pkl"
     corpus_md5 = hashlib.md5(open(args.corpus, "rb").read()).hexdigest()
     with open(out, "wb") as f:
         pickle.dump({"regime": args.regime, "chunks": chunks, "vectors": vectors,
                      "params": {"chunk": args.chunk, "overlap": args.overlap},
-                     "built_doc_count": len(docs), "corpus_md5": corpus_md5}, f)
-    print(f"saved -> {out}", file=sys.stderr)
+                     "built_doc_count": len(docs), "corpus_md5": corpus_md5,
+                     "embed_model": embed_model}, f)
+    print(f"saved -> {out} (embed_model={embed_model})", file=sys.stderr)
 
 
 if __name__ == "__main__":

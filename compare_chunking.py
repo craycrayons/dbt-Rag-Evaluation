@@ -18,7 +18,7 @@ import json, argparse, subprocess, sys, os
 REGIMES = ["fixed", "section", "semantic"]
 
 
-def run_one(regime, k, eval_path):
+def run_one(regime, k, eval_path, rpm):
     from harness import load_index, load_eval, evaluate
     idx_path = f"index_{regime}.pkl"
     if not os.path.exists(idx_path):
@@ -26,20 +26,23 @@ def run_one(regime, k, eval_path):
         return None
     index = load_index(idx_path)
     eval_items = load_eval(eval_path)
-    return evaluate(index, eval_items, k)
+    res = evaluate(index, eval_items, k, rpm=rpm)
+    res["embed_model"] = index.get("embed_model", "all-MiniLM-L6-v2")
+    return res
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--k", type=int, nargs="+", default=[3,5,10])
     ap.add_argument("--eval", default="dbt_eval.jsonl")
+    ap.add_argument("--rpm", type=int, default=12, help="only used for indexes built with --embed api")
     args = ap.parse_args()
 
     matrix = {}   # regime -> k -> result
     for regime in REGIMES:
         matrix[regime] = {}
         for k in args.k:
-            res = run_one(regime, k, args.eval)
+            res = run_one(regime, k, args.eval, args.rpm)
             if res:
                 matrix[regime][k] = res
 
@@ -48,14 +51,20 @@ def main():
 
     # ---- markdown table (paste-ready for notes) ----
     lines = ["# dbt RAG — Chunking Comparison (P-A Lap 1)\n"]
-    n = None
+    n, embed_models = None, set()
     for regime in REGIMES:
         for k in args.k:
-            if matrix.get(regime, {}).get(k):
-                n = matrix[regime][k]["n"]; break
-        if n: break
+            r = matrix.get(regime, {}).get(k)
+            if r:
+                if n is None: n = r["n"]
+                embed_models.add(r.get("embed_model", "all-MiniLM-L6-v2"))
+    if len(embed_models) > 1:
+        print(f"WARNING: mixed embed models across regimes: {embed_models} -- "
+              f"comparison is not apples-to-apples. Rebuild all 3 indexes with "
+              f"the same --embed flag.", file=sys.stderr)
+    embed_label = ", ".join(sorted(embed_models)) if embed_models else "unknown"
     lines.append(f"Eval set: {n} verified dbt Discourse Q&A pairs. "
-                 f"Embeddings: all-MiniLM-L6-v2 (local).\n")
+                 f"Embeddings: {embed_label}.\n")
 
     # ---- HEADLINE: recall@k (a.k.a. hit-rate@k). Precision is degenerate here
     # (~1 relevant doc per query => P@k capped at 1/k and ~= R@k/k), so it carries
